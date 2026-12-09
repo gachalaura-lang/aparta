@@ -332,6 +332,10 @@ export default function App() {
           <button type="button" className="close-button" onClick={() => setSelected(null)} aria-label="Cerrar"><X size={19} /></button>
           <div className="section-kicker">RESERVAR REGALO</div><h2>{selected.name}</h2>
           <p>Tu reserva es anónima. No necesitamos tu nombre. 💛</p>
+          {selected.reference_description && <p className="reference-description">{selected.reference_description}</p>}
+          {selected.reference_url && /^https?:\\/\\//i.test(selected.reference_url)
+            ? <a className="reference-link" href={selected.reference_url} target="_blank" rel="noreferrer">Abrir enlace del producto <ArrowUpRight size={14} /></a>
+            : <p className="reference-description">Este regalo no tiene un enlace de compra agregado todavía.</p>}
           {selected.available_quantity > 1 && <label className="quantity-label">Cantidad
             <select value={amount} onChange={e => setAmount(Number(e.target.value))}>{Array.from({ length: selected.available_quantity }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}</select><ChevronDown size={15} />
           </label>}
