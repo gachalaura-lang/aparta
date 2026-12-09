@@ -25,6 +25,14 @@ export default function App() {
   const [booking, setBooking] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
   const [toast, setToast] = useState('')
+  const [adminOpen, setAdminOpen] = useState(false)
+  const [adminPin, setAdminPin] = useState('')
+  const [adminLogged, setAdminLogged] = useState(false)
+  const [adminError, setAdminError] = useState('')
+  const [adminMessage, setAdminMessage] = useState('')
+  const [adminReservations, setAdminReservations] = useState([])
+  const [editingGiftId, setEditingGiftId] = useState(null)
+  const [giftDraft, setGiftDraft] = useState({ name: '', category: 'cocina', type: 'unico', quantity: 1, reference_description: '', reference_url: '' })
 
   const loadGifts = useCallback(async () => {
     if (!supabase) {
@@ -91,6 +99,120 @@ export default function App() {
 
   function closeConfirmation() { setConfirmation(null) }
 
+  async function openAdmin() {
+    setAdminOpen(true)
+    setAdminError('')
+    setAdminMessage('')
+  }
+
+  async function loginAdmin(event) {
+    event.preventDefault()
+    if (adminPin === '220340') {
+      setAdminLogged(true)
+      setAdminError('')
+      setAdminPin('')
+      await loadAdminReservations()
+    } else {
+      setAdminError('El PIN no es correcto. Intenta de nuevo.')
+    }
+  }
+
+  async function loadAdminReservations() {
+    const { data, error: reservationsError } = await supabase
+      .from('admin_reservations')
+      .select('id,gift_id,gift_name,quantity,created_at')
+      .order('created_at', { ascending: false })
+    if (reservationsError) setAdminError('No pudimos cargar las reservas: ' + reservationsError.message)
+    else setAdminReservations(data || [])
+  }
+
+  function startNewGift() {
+    setEditingGiftId(null)
+    setGiftDraft({ name: '', category: 'cocina', type: 'unico', quantity: 1, reference_description: '', reference_url: '' })
+    setAdminMessage('')
+  }
+
+  function startEditGift(gift) {
+    setEditingGiftId(gift.id)
+    setGiftDraft({
+      name: gift.name || '',
+      category: gift.category || 'cocina',
+      type: gift.type || 'unico',
+      quantity: gift.quantity || 1,
+      reference_description: gift.reference_description || '',
+      reference_url: gift.reference_url || '',
+    })
+    setAdminMessage('')
+  }
+
+  async function saveGift(event) {
+    event.preventDefault()
+    const quantity = Math.max(1, Number(giftDraft.quantity) || 1)
+    const values = {
+      name: giftDraft.name.trim(),
+      category: giftDraft.category.trim().toLowerCase(),
+      type: giftDraft.type,
+      quantity,
+      reference_description: giftDraft.reference_description.trim() || null,
+      reference_url: giftDraft.reference_url.trim() || null,
+    }
+    if (!values.name || !values.category) {
+      setAdminError('Escribe el nombre y la categoría del regalo.')
+      return
+    }
+    let result
+    if (editingGiftId) {
+      const current = gifts.find(g => g.id === editingGiftId)
+      const reserved = current ? Math.max(0, current.quantity - current.available_quantity) : 0
+      if (quantity < reserved) {
+        setAdminError(`No puedes reducir la cantidad por debajo de las ${reserved} unidades ya reservadas.`)
+        return
+      }
+      result = await supabase.from('gifts').update({
+        ...values,
+        available_quantity: values.type === 'libre' ? quantity : quantity - reserved,
+      }).eq('id', editingGiftId)
+    } else {
+      const maxOrder = gifts.reduce((max, g) => Math.max(max, Number(g.sort_order) || 0), 0)
+      result = await supabase.from('gifts').insert({
+        ...values, available_quantity: quantity, sort_order: maxOrder + 1,
+      })
+    }
+    if (result.error) setAdminError('No se pudo guardar: ' + result.error.message)
+    else {
+      setAdminError('')
+      setAdminMessage(editingGiftId ? 'Regalo actualizado.' : 'Regalo agregado.')
+      startNewGift()
+      await loadGifts()
+    }
+  }
+
+  async function deleteGift(gift) {
+    const hasReservation = adminReservations.some(r => r.gift_id === gift.id)
+    if (hasReservation) {
+      setAdminError('Este regalo tiene reservas activas. Libera primero sus reservas antes de eliminarlo.')
+      return
+    }
+    if (!window.confirm(`¿Seguro que quieres eliminar “${gift.name}”?`)) return
+    const { error: deleteError } = await supabase.from('gifts').delete().eq('id', gift.id)
+    if (deleteError) setAdminError('No se pudo eliminar: ' + deleteError.message)
+    else {
+      setAdminMessage('Regalo eliminado.')
+      await loadGifts()
+    }
+  }
+
+  async function releaseReservation(reservation) {
+    if (!window.confirm(`¿Liberar la reserva de “${reservation.gift_name}”?`)) return
+    const { data, error: releaseError } = await supabase.rpc('admin_release_reservation', { p_reservation_id: reservation.id })
+    if (releaseError) setAdminError('No se pudo liberar la reserva: ' + releaseError.message)
+    else if (!data) setAdminError('No encontramos esa reserva; puede que ya se haya liberado.')
+    else {
+      setAdminMessage('Reserva liberada y unidades devueltas a la lista.')
+      await Promise.all([loadAdminReservations(), loadGifts()])
+    }
+  }
+
   return (
     <main>
       <header className="hero">
@@ -112,6 +234,51 @@ export default function App() {
         <h2>Tu compañía es<br /><em>nuestro mejor regalo</em></h2>
         <p>{welcome}</p>
       </section>
+
+      <div className="admin-entry"><button className="admin-link" onClick={openAdmin}>Administración</button></div>
+
+      {adminOpen && <div className="modal-backdrop admin-backdrop">
+        <section className="admin-panel">
+          <button className="close-button" onClick={() => { setAdminOpen(false); setAdminLogged(false); setAdminError(''); setAdminMessage('') }} aria-label="Cerrar"><X size={19} /></button>
+          {!adminLogged ? <>
+            <div className="section-kicker">ACCESO PRIVADO</div>
+            <h2>Administración</h2>
+            <p>Ingresa el PIN para gestionar la lista de regalos.</p>
+            <form className="admin-login" onSubmit={loginAdmin}>
+              <input aria-label="PIN de administración" type="password" inputMode="numeric" value={adminPin} onChange={e => setAdminPin(e.target.value)} placeholder="PIN de acceso" />
+              {adminError && <div className="inline-error">{adminError}</div>}
+              <button className="primary-button" type="submit">Entrar</button>
+            </form>
+          </> : <>
+            <div className="section-kicker">PANEL PRIVADO</div>
+            <h2>Gestionar regalos</h2>
+            <p>Los cambios se reflejan en la lista pública.</p>
+            {adminError && <div className="inline-error">{adminError}</div>}
+            {adminMessage && <div className="admin-success">{adminMessage}</div>}
+            <div className="admin-actions">
+              <button className="primary-button" type="button" onClick={startNewGift}>+ Nuevo regalo</button>
+              <button className="secondary-button" type="button" onClick={loadAdminReservations}>Actualizar reservas</button>
+            </div>
+            <form className="admin-gift-form" onSubmit={saveGift}>
+              <h3>{editingGiftId ? 'Editar regalo' : 'Agregar regalo'}</h3>
+              <label>Nombre<input required value={giftDraft.name} onChange={e => setGiftDraft({ ...giftDraft, name: e.target.value })} /></label>
+              <div className="admin-form-row">
+                <label>Categoría<input required value={giftDraft.category} onChange={e => setGiftDraft({ ...giftDraft, category: e.target.value })} placeholder="ej. cocina" /></label>
+                <label>Tipo<select value={giftDraft.type} onChange={e => setGiftDraft({ ...giftDraft, type: e.target.value })}><option value="unico">Único</option><option value="libre">Libre</option></select></label>
+                <label>Cantidad<input type="number" min="1" required value={giftDraft.quantity} onChange={e => setGiftDraft({ ...giftDraft, quantity: e.target.value })} /></label>
+              </div>
+              <label>Descripción de referencia<input value={giftDraft.reference_description} onChange={e => setGiftDraft({ ...giftDraft, reference_description: e.target.value })} /></label>
+              <label>Enlace de referencia (opcional)<input type="url" value={giftDraft.reference_url} onChange={e => setGiftDraft({ ...giftDraft, reference_url: e.target.value })} placeholder="https://" /></label>
+              <div className="admin-actions"><button className="primary-button" type="submit">Guardar regalo</button>{editingGiftId && <button className="secondary-button" type="button" onClick={startNewGift}>Cancelar edición</button>}</div>
+            </form>
+            <h3 className="admin-subtitle">Regalos actuales ({gifts.length})</h3>
+            <div className="admin-list">{gifts.map(g => <div className="admin-list-item" key={g.id}><div><strong>{g.name}</strong><small>{g.type === 'libre' ? 'Libre' : `${g.available_quantity} de ${g.quantity} disponibles`}</small></div><div className="admin-item-actions"><button type="button" onClick={() => startEditGift(g)}>Editar</button><button type="button" onClick={() => deleteGift(g)}>Eliminar</button></div></div>)}</div>
+            <h3 className="admin-subtitle">Reservas activas ({adminReservations.length})</h3>
+            {adminReservations.length === 0 ? <p>No hay reservas activas.</p> : <div className="admin-list">{adminReservations.map(r => <div className="admin-list-item" key={r.id}><div><strong>{r.gift_name || 'Regalo'}</strong><small>{r.quantity} unidad(es) · {new Date(r.created_at).toLocaleString('es-CO')}</small></div><button className="release-button" type="button" onClick={() => releaseReservation(r)}>Liberar</button></div>)}</div>}
+            <button className="secondary-button logout-button" onClick={() => setAdminLogged(false)}>Cerrar sesión</button>
+          </>}
+        </section>
+      </div>}
 
       <section className="gift-section section-wrap">
         <div className="section-heading">
