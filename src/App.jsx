@@ -35,7 +35,7 @@ export default function App() {
     setError('')
     const { data, error: queryError } = await supabase
       .from('gifts')
-      .select('id,name,category,type,quantity,available_quantity,reference_url,sort_order')
+      .select('id,name,category,type,quantity,available_quantity,reference_url,reference_description,sort_order')
       .order('sort_order', { ascending: true })
       .order('name', { ascending: true })
     if (queryError) setError('No pudimos cargar los regalos. Intenta actualizar la página.')
@@ -59,6 +59,7 @@ export default function App() {
   }, [gifts])
 
   const visibleGifts = useMemo(() => gifts.filter(g => category === 'Todos' || g.category === category), [gifts, category])
+  const categoryName = (value) => ({ electrodomesticos: 'Electrodomésticos', cocina: 'Cocina', vajilla: 'Vajilla', 'organización cocina': 'Organización cocina', baño: 'Baño', habitacion: 'Habitación', lavanderia: 'Lavandería', detalles: 'Detalles' }[value] || value)
 
   async function reserveGift(event) {
     event.preventDefault()
@@ -125,7 +126,7 @@ export default function App() {
 
         <div className="filter-row" aria-label="Filtrar por categoría">
           {categories.length > 1 ? categories.map(item => (
-            <button key={item} className={category === item ? 'filter active' : 'filter'} onClick={() => setCategory(item)}>{item}</button>
+            <button key={item} className={category === item ? 'filter active' : 'filter'} onClick={() => setCategory(item)}>{item === 'Todos' ? item : categoryName(item)}</button>
           )) : fallbackCategories.map(item => (
             <button key={item} className={category === item ? 'filter active' : 'filter'} onClick={() => setCategory(item)}>{item}</button>
           ))}
@@ -141,7 +142,7 @@ export default function App() {
               const free = gift.type === 'libre'
               const unavailable = !free && gift.available_quantity <= 0
               return <article className="gift-card" key={gift.id}>
-                <div className="gift-card-top"><span className={free ? 'type-tag free-tag' : 'type-tag'}>{free ? 'REGALO LIBRE' : 'REGALO ÚNICO'}</span><span className="category-label">{gift.category}</span></div>
+                <div className="gift-card-top"><span className={free ? 'type-tag free-tag' : 'type-tag'}>{free ? 'REGALO LIBRE' : 'REGALO ÚNICO'}</span><span className="category-label">{categoryName(gift.category)}</span></div>
                 <div className="gift-icon"><Gift size={22} strokeWidth={1.4} /></div>
                 <h3>{gift.name}</h3>
                 {gift.reference_url && /^https?:\/\//i.test(gift.reference_url) && <a className="reference-link" href={gift.reference_url} target="_blank" rel="noreferrer">Ver referencia <ArrowUpRight size={14} /></a>}
