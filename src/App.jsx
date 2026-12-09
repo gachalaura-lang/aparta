@@ -181,8 +181,9 @@ export default function App() {
     if (result.error) setAdminError('No se pudo guardar: ' + result.error.message)
     else {
       setAdminError('')
-      setAdminMessage(editingGiftId ? 'Regalo actualizado.' : 'Regalo agregado.')
+      const savedMessage = editingGiftId ? 'Regalo actualizado.' : 'Regalo agregado.'
       startNewGift()
+      setAdminMessage(savedMessage)
       await loadGifts()
     }
   }
@@ -312,6 +313,7 @@ export default function App() {
                 <div className="gift-card-top"><span className={free ? 'type-tag free-tag' : 'type-tag'}>{free ? 'REGALO LIBRE' : 'REGALO ÚNICO'}</span><span className="category-label">{categoryName(gift.category)}</span></div>
                 <div className="gift-icon"><Gift size={22} strokeWidth={1.4} /></div>
                 <h3>{gift.name}</h3>
+                {gift.reference_description && <p className="reference-description">{gift.reference_description}</p>}
                 {gift.reference_url && /^https?:\/\//i.test(gift.reference_url) && <a className="reference-link" href={gift.reference_url} target="_blank" rel="noreferrer">Ver referencia <ArrowUpRight size={14} /></a>}
                 <div className="card-bottom">
                   {free ? <span className="availability free-availability">¡Cualquier detalle cuenta!</span> : <span className="availability">{unavailable ? 'Ya reservado' : `${gift.available_quantity} disponible(s)`}</span>}
