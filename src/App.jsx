@@ -170,7 +170,7 @@ export default function App() {
       }
       result = await supabase.from('gifts').update({
         ...values,
-        available_quantity: values.type === 'libre' ? quantity : quantity - reserved,
+        available_quantity: quantity - reserved,
       }).eq('id', editingGiftId)
     } else {
       const maxOrder = gifts.reduce((max, g) => Math.max(max, Number(g.sort_order) || 0), 0)
@@ -273,7 +273,7 @@ export default function App() {
               <div className="admin-actions"><button className="primary-button" type="submit">Guardar regalo</button>{editingGiftId && <button className="secondary-button" type="button" onClick={startNewGift}>Cancelar edición</button>}</div>
             </form>
             <h3 className="admin-subtitle">Regalos actuales ({gifts.length})</h3>
-            <div className="admin-list">{gifts.map(g => <div className="admin-list-item" key={g.id}><div><strong>{g.name}</strong><small>{g.type === 'libre' ? 'Libre' : `${g.available_quantity} de ${g.quantity} disponibles`}</small></div><div className="admin-item-actions"><button type="button" onClick={() => startEditGift(g)}>Editar</button><button type="button" onClick={() => deleteGift(g)}>Eliminar</button></div></div>)}</div>
+            <div className="admin-list">{gifts.map(g => <div className="admin-list-item" key={g.id}><div><strong>{g.name}</strong><small>{g.available_quantity > 0 ? `${g.available_quantity} de ${g.quantity} disponibles` : 'Agotado'}</small></div><div className="admin-item-actions"><button type="button" onClick={() => startEditGift(g)}>Editar</button><button type="button" onClick={() => deleteGift(g)}>Eliminar</button></div></div>)}</div>
             <h3 className="admin-subtitle">Reservas activas ({adminReservations.length})</h3>
             {adminReservations.length === 0 ? <p>No hay reservas activas.</p> : <div className="admin-list">{adminReservations.map(r => <div className="admin-list-item" key={r.id}><div><strong>{r.gift_name || 'Regalo'}</strong><small>{r.quantity} unidad(es) · {new Date(r.created_at).toLocaleString('es-CO')}</small></div><button className="release-button" type="button" onClick={() => releaseReservation(r)}>Liberar</button></div>)}</div>}
             <button className="secondary-button logout-button" onClick={() => setAdminLogged(false)}>Cerrar sesión</button>
@@ -289,7 +289,7 @@ export default function App() {
 
         <div className="legend">
           <div><span className="legend-dot unique" /> <b>Regalos únicos</b><small>Se reservan para evitar duplicados.</small></div>
-          <div><span className="legend-dot free" /> <b>Regalos libres</b><small>Son ideas abiertas: ¡cualquier detalle es bienvenido!</small></div>
+          <div><span className="legend-dot free" /> <b>Regalos libres</b><small>También puedes reservarlas según la cantidad disponible.</small></div>
         </div>
 
         <div className="filter-row" aria-label="Filtrar por categoría">
@@ -308,7 +308,7 @@ export default function App() {
           <div className="gift-grid">
             {visibleGifts.map(gift => {
               const free = gift.type === 'libre'
-              const unavailable = !free && gift.available_quantity <= 0
+              const unavailable = gift.available_quantity <= 0
               return <article className="gift-card" key={gift.id}>
                 <div className="gift-card-top"><span className={free ? 'type-tag free-tag' : 'type-tag'}>{free ? 'REGALO LIBRE' : 'REGALO ÚNICO'}</span><span className="category-label">{categoryName(gift.category)}</span></div>
                 <div className="gift-icon"><Gift size={22} strokeWidth={1.4} /></div>
@@ -316,8 +316,8 @@ export default function App() {
                 {gift.reference_description && <p className="reference-description">{gift.reference_description}</p>}
                 {gift.reference_url && /^https?:\/\//i.test(gift.reference_url) && <a className="reference-link" href={gift.reference_url} target="_blank" rel="noreferrer">Ver referencia <ArrowUpRight size={14} /></a>}
                 <div className="card-bottom">
-                  {free ? <span className="availability free-availability">¡Cualquier detalle cuenta!</span> : <span className="availability">{unavailable ? 'Ya reservado' : `${gift.available_quantity} disponible(s)`}</span>}
-                  {!free && <button className="reserve-button" disabled={unavailable} onClick={() => { setSelected(gift); setAmount(1); setToast('') }}>{unavailable ? 'Agotado' : 'Reservar'}</button>}
+                  <span className="availability">{unavailable ? 'Agotado' : `${gift.available_quantity} disponible(s)`}</span>
+                  <button className="reserve-button" disabled={unavailable} onClick={() => { setSelected(gift); setAmount(1); setToast('') }}>{unavailable ? 'Agotado' : 'Reservar'}</button>
                 </div>
               </article>
             })}
